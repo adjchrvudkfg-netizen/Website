@@ -4,6 +4,7 @@
   "description": "Unlimited AI 3D Animation & Movie Generator with Character Consistency",
   "main": "server.js",
   "scripts": {
+    "build": "echo 'Build step complete'",
     "start": "node server.js"
   },
   "dependencies": {
