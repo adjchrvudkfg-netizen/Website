@@ -28,6 +28,14 @@ const upload = multer({ storage });
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const jobs = {};
 
+function safeParseJsonArray(rawText) {
+  const cleaned = rawText
+    .replace(/```json\s*/gi, '')
+    .replace(/```\s*/g, '')
+    .trim();
+  return JSON.parse(cleaned);
+}
+
 async function generateMovieStoryboard(storyPrompt, totalSeconds, style, charactersInfo) {
   const clipDuration = 8;
   const totalScenes = Math.max(1, Math.ceil(totalSeconds / clipDuration));
@@ -52,12 +60,12 @@ async function generateMovieStoryboard(storyPrompt, totalSeconds, style, charact
   `;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     contents: `${systemInstruction}\n\nStory Idea: ${storyPrompt}`,
     config: { responseMimeType: 'application/json' }
   });
 
-  return JSON.parse(response.text);
+  return safeParseJsonArray(response.text);
 }
 
 async function renderSingleClipWithRetry(scene, characterImagePaths, jobDir, retries = 3) {
