@@ -5,7 +5,7 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const axios = require('axios');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
 const ffmpeg = require('fluent-ffmpeg');
 const { GoogleGenAI } = require('@google/genai');
 
@@ -15,12 +15,10 @@ app.use(express.json());
 app.use(express.static('public'));
 app.use('/outputs', express.static(path.join(__dirname, 'outputs')));
 
-// Folders ensure karein
-['uploads', 'temp_clips', 'outputs'].forEach(dir => {
+['uploads', 'temp_clips', 'outputs'].forEach((dir) => {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 });
 
-// Character Photo Upload Setup
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, 'uploads/'),
   filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`)
@@ -28,15 +26,10 @@ const storage = multer.diskStorage({
 const upload = multer({ storage });
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
-// Active jobs ka status track karne ke liye
 const jobs = {};
 
-/**
- * Step 1: Gemini se poori movie/video ke scenes aur consistent character prompts generate karna
- */
 async function generateMovieStoryboard(storyPrompt, totalSeconds, style, charactersInfo) {
-  const clipDuration = 8; // Har clip 8 sec ka (aapke uploaded video jaisa)
+  const clipDuration = 8;
   const totalScenes = Math.max(1, Math.ceil(totalSeconds / clipDuration));
 
   const systemInstruction = `
@@ -44,10 +37,10 @@ async function generateMovieStoryboard(storyPrompt, totalSeconds, style, charact
     Break the user's story into EXACTLY ${totalScenes} sequential scenes of ${clipDuration} seconds each.
     Style: ${style}.
     Characters provided: ${charactersInfo || 'Generate characters from story prompt and keep their appearance 100% identical in every single scene prompt'}.
-    
+
     CRITICAL RULE FOR CONSISTENCY:
     In EVERY scene's "visual_prompt", repeat the exact physical appearance, clothing, fur/skin color, and accessories of the characters so the video generator never changes their face or outfit.
-    
+
     Return ONLY valid JSON array:
     [
       {
@@ -67,31 +60,25 @@ async function generateMovieStoryboard(storyPrompt, totalSeconds, style, charact
   return JSON.parse(response.text);
 }
 
-/**
- * Step 2: Single Scene Video Generator (With Auto-Retry taaki error na aaye)
- * Yahan aap Fal.ai (Kling / Wan / Veo) ya Replicate endpoint connect kar sakte hain
- */
 async function renderSingleClipWithRetry(scene, characterImagePaths, jobDir, retries = 3) {
   const clipPath = path.join(jobDir, `scene_${String(scene.scene_number).padStart(4, '0')}.mp4`);
 
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      // Base64 character reference images tayyar karein (agar user ne upload ki hain)
-      const referenceImagesBase64 = characterImagePaths.map(imgPath => {
+      const referenceImagesBase64 = characterImagePaths.map((imgPath) => {
         const fileBuffer = fs.readFileSync(imgPath);
         return `data:image/jpeg;base64,${fileBuffer.toString('base64')}`;
       });
 
-      /* 
-        PRODUCTION API CALL EXAMPLE (Fal.ai / Kling / Veo Image-to-Video / Reference-to-Video):
-        Jab aap VIDEO_API_KEY lagayenge, toh yeh block real AI video generate karega:
-      */
-      if (process.env.VIDEO_API_KEY && process.env.VIDEO_API_KEY !== 'your_fal_or_replicate_or_veo_api_key_here') {
+      if (
+        process.env.VIDEO_API_KEY &&
+        process.env.VIDEO_API_KEY !== 'your_fal_or_replicate_or_veo_api_key_here'
+      ) {
         const apiRes = await axios.post(
           'https://queue.fal.run/fal-ai/kling-video/v1.6/pro/image-to-video',
           {
             prompt: scene.visual_prompt,
-            image_url: referenceImagesBase64[0] || undefined, // Main character lock
+            image_url: referenceImagesBase64[0] || undefined,
             duration: '10',
             aspect_ratio: '9:16'
           },
@@ -104,7 +91,6 @@ async function renderSingleClipWithRetry(scene, characterImagePaths, jobDir, ret
           }
         );
 
-        // Video URL download karke clipPath par save karein
         const videoUrl = apiRes.data?.video?.url;
         if (videoUrl) {
           const writer = fs.createWriteStream(clipPath);
@@ -118,7 +104,6 @@ async function renderSingleClipWithRetry(scene, characterImagePaths, jobDir, ret
         }
       }
 
-      // FALLBACK / TEST MODE: Jab tak Video API key nahi dali hai, 8-sec ka test clip banayega taaki pipeline bina error chale
       await new Promise((resolve, reject) => {
         ffmpeg()
           .input('color=c=0x1e1b4b:s=720x1280:d=8')
@@ -136,18 +121,15 @@ async function renderSingleClipWithRetry(scene, characterImagePaths, jobDir, ret
     } catch (err) {
       console.error(`Scene ${scene.scene_number} attempt ${attempt} failed:`, err.message);
       if (attempt === retries) throw new Error(`Scene ${scene.scene_number} failed after ${retries} retries.`);
-      await new Promise(r => setTimeout(r, 3000)); // 3 sec wait before retry
+      await new Promise((r) => setTimeout(r, 3000));
     }
   }
 }
 
-/**
- * Step 3: Saare clips ko jodkar ek single final Movie (.mp4) banana
- */
 function mergeClipsToMovie(clipPaths, finalOutputPath) {
   return new Promise((resolve, reject) => {
     const listFilePath = `${finalOutputPath}_list.txt`;
-    const fileContent = clipPaths.map(p => `file '${path.resolve(p)}'`).join('\n');
+    const fileContent = clipPaths.map((p) => `file '${path.resolve(p)}'`).join('\n');
     fs.writeFileSync(listFilePath, fileContent);
 
     ffmpeg()
@@ -163,7 +145,6 @@ function mergeClipsToMovie(clipPaths, finalOutputPath) {
   });
 }
 
-// API Route: Start Movie / Video Generation
 app.post(
   '/api/generate-movie',
   upload.fields([
@@ -174,15 +155,14 @@ app.post(
     try {
       const { prompt, durationSeconds, style, characterNames } = req.body;
       const totalSeconds = parseInt(durationSeconds, 10) || 16;
-      const jobId = uuidv4();
+      const jobId = randomUUID();
 
-      // Uploaded character photos collect karein
       const characterImages = [];
       if (req.files?.mainCharacter) {
         characterImages.push(req.files.mainCharacter[0].path);
       }
       if (req.files?.extraCharacters) {
-        req.files.extraCharacters.forEach(f => characterImages.push(f.path));
+        req.files.extraCharacters.forEach((f) => characterImages.push(f.path));
       }
 
       jobs[jobId] = {
@@ -195,7 +175,6 @@ app.post(
 
       res.json({ success: true, jobId });
 
-      // Background Processing (Unlimited duration support without browser timeout)
       (async () => {
         try {
           const jobDir = path.join(__dirname, 'temp_clips', jobId);
@@ -207,7 +186,7 @@ app.post(
 
           const renderedClips = [];
           for (let i = 0; i < scenes.length; i++) {
-            jobs[jobId].progress = Math.round(10 + ((i / scenes.length) * 80));
+            jobs[jobId].progress = Math.round(10 + (i / scenes.length) * 80);
             jobs[jobId].message = `Scene ${i + 1} / ${scenes.length} render ho raha hai (Character Lock Active)...`;
 
             const clipPath = await renderSingleClipWithRetry(scenes[i], characterImages, jobDir);
@@ -237,7 +216,6 @@ app.post(
   }
 );
 
-// API Route: Live Progress Check
 app.get('/api/status/:jobId', (req, res) => {
   const job = jobs[req.params.jobId];
   if (!job) return res.status(404).json({ error: 'Job not found' });
