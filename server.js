@@ -68,31 +68,55 @@ async function generateMovieStoryboard(storyPrompt, totalSeconds, style, charact
   return safeParseJsonArray(response.text);
 }
 
-async function renderSingleClipWithRetry(scene, characterImagePaths, jobDir, retries = 3) {
+function createSimpleFallbackClip(clipPath, durationSec = 8) {
+  return new Promise((resolve, reject) => {
+    ffmpeg()
+      .input(`color=c=0x1e1b4b:s=720x1280:r=24:d=${durationSec}`)
+      .inputFormat('lavfi')
+      .outputOptions([
+        '-c:v libx264',
+        '-pix_fmt yuv420p',
+        '-movflags +faststart'
+      ])
+      .save(clipPath)
+      .on('end', () => resolve(clipPath))
+      .on('error', reject);
+  });
+}
+
+async function renderSingleClipWithRetry(scene, characterImagePaths, jobDir, retries = 2) {
   const clipPath = path.join(jobDir, `scene_${String(scene.scene_number).padStart(4, '0')}.mp4`);
+  let lastError = '';
 
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      const referenceImagesBase64 = characterImagePaths.map((imgPath) => {
-        const fileBuffer = fs.readFileSync(imgPath);
-        return `data:image/jpeg;base64,${fileBuffer.toString('base64')}`;
-      });
-
-      if (
+      const hasRealVideoKey =
         process.env.VIDEO_API_KEY &&
-        process.env.VIDEO_API_KEY !== 'your_fal_or_replicate_or_veo_api_key_here'
-      ) {
+        process.env.VIDEO_API_KEY.trim() !== '' &&
+        process.env.VIDEO_API_KEY !== 'your_fal_or_replicate_or_veo_api_key_here';
+
+      if (hasRealVideoKey) {
+        const referenceImagesBase64 = characterImagePaths.map((imgPath) => {
+          const fileBuffer = fs.readFileSync(imgPath);
+          const ext = path.extname(imgPath).toLowerCase() === '.png' ? 'png' : 'jpeg';
+          return `data:image/${ext};base64,${fileBuffer.toString('base64')}`;
+        });
+
+        const payload = {
+          prompt: scene.visual_prompt,
+          duration: '5',
+          aspect_ratio: '9:16'
+        };
+        if (referenceImagesBase64[0]) {
+          payload.image_url = referenceImagesBase64[0];
+        }
+
         const apiRes = await axios.post(
           'https://queue.fal.run/fal-ai/kling-video/v1.6/pro/image-to-video',
-          {
-            prompt: scene.visual_prompt,
-            image_url: referenceImagesBase64[0] || undefined,
-            duration: '10',
-            aspect_ratio: '9:16'
-          },
+          payload,
           {
             headers: {
-              Authorization: `Key ${process.env.VIDEO_API_KEY}`,
+              Authorization: `Key ${process.env.VIDEO_API_KEY.trim()}`,
               'Content-Type': 'application/json'
             },
             timeout: 180000
@@ -100,44 +124,38 @@ async function renderSingleClipWithRetry(scene, characterImagePaths, jobDir, ret
         );
 
         const videoUrl = apiRes.data?.video?.url;
-        if (videoUrl) {
-          const writer = fs.createWriteStream(clipPath);
-          const videoStream = await axios.get(videoUrl, { responseType: 'stream' });
-          videoStream.data.pipe(writer);
-          await new Promise((resolve, reject) => {
-            writer.on('finish', resolve);
-            writer.on('error', reject);
-          });
-          return clipPath;
+        if (!videoUrl) {
+          throw new Error('Video API returned no video URL (async queue status: ' + JSON.stringify(apiRes.data) + ')');
         }
+
+        const writer = fs.createWriteStream(clipPath);
+        const videoStream = await axios.get(videoUrl, { responseType: 'stream' });
+        videoStream.data.pipe(writer);
+        await new Promise((resolve, reject) => {
+          writer.on('finish', resolve);
+          writer.on('error', reject);
+        });
+        return clipPath;
       }
 
-      await new Promise((resolve, reject) => {
-        ffmpeg()
-          .input('color=c=0x1e1b4b:s=720x1280:d=8')
-          .inputFormat('lavfi')
-          .outputOptions([
-            '-vf',
-            `drawtext=text='Scene ${scene.scene_number}':fontcolor=white:fontsize=48:x=(w-text_w)/2:y=(h-text_h)/2`
-          ])
-          .save(clipPath)
-          .on('end', resolve)
-          .on('error', reject);
-      });
-
-      return clipPath;
+      // Bina VIDEO_API_KEY ke safe fallback clip
+      return await createSimpleFallbackClip(clipPath, 8);
     } catch (err) {
-      console.error(`Scene ${scene.scene_number} attempt ${attempt} failed:`, err.message);
-      if (attempt === retries) throw new Error(`Scene ${scene.scene_number} failed after ${retries} retries.`);
-      await new Promise((r) => setTimeout(r, 3000));
+      lastError = err.response?.data ? JSON.stringify(err.response.data) : err.message;
+      console.error(`Scene ${scene.scene_number} attempt ${attempt} failed:`, lastError);
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 2000));
+      }
     }
   }
+
+  throw new Error(`Scene ${scene.scene_number} failed: ${lastError}`);
 }
 
 function mergeClipsToMovie(clipPaths, finalOutputPath) {
   return new Promise((resolve, reject) => {
     const listFilePath = `${finalOutputPath}_list.txt`;
-    const fileContent = clipPaths.map((p) => `file '${path.resolve(p)}'`).join('\n');
+    const fileContent = clipPaths.map((p) => `file '${path.resolve(p).replace(/'/g, "'\\''")}'`).join('\n');
     fs.writeFileSync(listFilePath, fileContent);
 
     ffmpeg()
@@ -146,7 +164,7 @@ function mergeClipsToMovie(clipPaths, finalOutputPath) {
       .outputOptions(['-c', 'copy'])
       .save(finalOutputPath)
       .on('end', () => {
-        fs.unlinkSync(listFilePath);
+        if (fs.existsSync(listFilePath)) fs.unlinkSync(listFilePath);
         resolve(finalOutputPath);
       })
       .on('error', reject);
@@ -195,7 +213,7 @@ app.post(
           const renderedClips = [];
           for (let i = 0; i < scenes.length; i++) {
             jobs[jobId].progress = Math.round(10 + (i / scenes.length) * 80);
-            jobs[jobId].message = `Scene ${i + 1} / ${scenes.length} render ho raha hai (Character Lock Active)...`;
+            jobs[jobId].message = `Scene ${i + 1} / ${scenes.length} render ho raha hai...`;
 
             const clipPath = await renderSingleClipWithRetry(scenes[i], characterImages, jobDir);
             renderedClips.push(clipPath);
