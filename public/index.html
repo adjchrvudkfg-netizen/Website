@@ -8,7 +8,6 @@
 </head>
 <body class="bg-slate-950 text-white min-h-screen font-sans">
 
-  <!-- Top Navbar -->
   <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
     <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
       <div class="flex items-center gap-2">
@@ -24,28 +23,24 @@
   </header>
 
   <main class="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
-    
-    <!-- Left Control Panel -->
     <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
       <h2 class="text-lg font-semibold text-amber-400">1. Apni Story / Movie Prompt Likhein</h2>
-      
+
       <div>
         <label class="block text-sm text-slate-400 mb-1">Story ya Scene ka Idea</label>
         <textarea id="prompt" rows="4" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm focus:border-amber-500 outline-none"
-          placeholder="Jaise: Ek grand auction hall mein duniya ki sabse mehengi diamond watch ki boli lag rahi hai. Fox aur Sheru bhai white suit mein boli lagate hain..."></textarea>
+          placeholder="Jaise: Ek grand auction hall mein duniya ki sabse mehengi diamond watch ki boli lag rahi hai..."></textarea>
       </div>
 
-      <!-- Animation Style -->
       <div>
         <label class="block text-sm text-slate-400 mb-1">Animation Style</label>
         <select id="style" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm outline-none">
-          <option value="Pixar Disney 3D Anthropomorphic Animal Animation, cinematic lighting">Pixar / Zootopia 3D Animation (Uploaded Video Style)</option>
+          <option value="Pixar Disney 3D Anthropomorphic Animal Animation, cinematic lighting">Pixar / Zootopia 3D Animation</option>
           <option value="Doraemon classic 2D Japanese anime movie style, bright colors">Doraemon / Anime Movie Style</option>
           <option value="Hyper-realistic cinematic Bollywood action movie">Realistic Live Action Movie</option>
         </select>
       </div>
 
-      <!-- Unlimited Custom Duration -->
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label class="block text-sm text-slate-400 mb-1">Duration Value</label>
@@ -60,7 +55,6 @@
         </div>
       </div>
 
-      <!-- Character Consistency Upload -->
       <div class="border-t border-slate-800 pt-4 space-y-3">
         <h3 class="text-sm font-semibold text-amber-400">2. Characters Lock (Optional)</h3>
         <p class="text-xs text-slate-400">Photo dalenge toh poori movie mein wahi character rahega. Khali chhodenge toh prompt se banega.</p>
@@ -88,12 +82,10 @@
       </button>
     </div>
 
-    <!-- Right Preview & Storyboard Panel -->
     <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
       <div>
         <h2 class="text-lg font-semibold text-amber-400 mb-4">Studio Preview & Scene Timeline</h2>
 
-        <!-- Progress Bar -->
         <div id="statusBox" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-4 mb-5">
           <div class="flex justify-between text-xs mb-2">
             <span id="statusText" class="text-amber-300">Initializing...</span>
@@ -104,7 +96,6 @@
           </div>
         </div>
 
-        <!-- Video Player -->
         <div class="aspect-video bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-center overflow-hidden mb-4">
           <video id="videoPlayer" controls class="hidden w-full h-full object-contain"></video>
           <div id="placeholderText" class="text-center p-6 text-slate-500 text-sm">
@@ -112,17 +103,14 @@
           </div>
         </div>
 
-        <!-- Download Button -->
         <a id="downloadBtn" href="#" download
           class="hidden w-full text-center py-3 rounded-xl font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition mb-6">
           ⬇️ Download Full Movie (.MP4)
         </a>
 
-        <!-- Generated Scenes Script List -->
         <div id="scenesContainer" class="space-y-3 max-h-72 overflow-y-auto pr-1"></div>
       </div>
     </div>
-
   </main>
 
   <script>
@@ -182,10 +170,9 @@
         document.getElementById('progressPercent').innerText = job.progress + '%';
         document.getElementById('progressBar').style.width = job.progress + '%';
 
-        // Scenes list render karein
         if (job.scenes && job.scenes.length > 0) {
           const container = document.getElementById('scenesContainer');
-          container.innerHTML = job.scenes.map(s => `
+          container.innerHTML = job.scenes.map((s) => `
             <div class="bg-slate-950 border border-slate-800 p-3 rounded-xl text-xs">
               <div class="font-bold text-amber-400">Scene ${s.scene_number} (8 sec)</div>
               <div class="text-slate-300 mt-1"><b>Dialogue:</b> "${s.hindi_dialogue}"</div>
