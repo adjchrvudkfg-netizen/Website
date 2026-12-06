@@ -1,4 +1,5 @@
-const STORAGE_KEY = 'tatser_shop_state_v1';
+const STORAGE_KEY = 'tatser_shop_state_v2';
+const ADMIN_ID = '8805135936';
 
 const BANNER_ART_SVG =
   'data:image/svg+xml;utf8,' +
@@ -43,12 +44,14 @@ function makeDemoThumb(label, accent = '#38bdf8') {
   );
 }
 
-const PRODUCTS = [
+const DEFAULT_PRODUCTS = [
   {
     id: 'myth-panel',
     name: 'MYTH PANEL { MAIN ID SAFE }',
     category: 'Android Panel',
     maintenance: false,
+    demoVideoUrl: 'https://t.me/TATSAR_SUPPORT',
+    updateFileUrl: 'https://t.me/TATSAR_SUPPORT',
     thumb: makeDemoThumb('MYTH PANEL PREVIEW', '#38bdf8'),
     durations: [
       { id: '1h', label: '1 HOURS', price: 13.0 },
@@ -56,38 +59,53 @@ const PRODUCTS = [
       { id: '6h', label: '6 HOURS', price: 26.0 },
       { id: '12h', label: '12 HOURS', price: 41.0 },
       { id: '1d', label: '1 DAYS', price: 49.2 }
-    ]
+    ],
+    keyStock: {
+      '1h': ['TATSER-MYTH-1H-A101', 'TATSER-MYTH-1H-A102'],
+      '3h': ['TATSER-MYTH-3H-B201'],
+      '6h': ['TATSER-MYTH-6H-C301'],
+      '12h': ['TATSER-MYTH-12H-D401'],
+      '1d': ['TATSER-MYTH-1D-E501']
+    }
   },
   {
     id: 'xyz-nonroot',
     name: 'XYZ CHEATS FF NONROOT',
     category: 'Non-Root',
     maintenance: true,
+    demoVideoUrl: 'https://t.me/TATSAR_SUPPORT',
+    updateFileUrl: 'https://t.me/TATSAR_SUPPORT',
     thumb: makeDemoThumb('XYZ CHEATS NONROOT', '#f59e0b'),
-    durations: [
-      { id: '1d', label: '1 DAYS', price: 55.0 }
-    ]
+    durations: [{ id: '1d', label: '1 DAYS', price: 55.0 }],
+    keyStock: { '1d': [] }
   },
   {
     id: 'br-mod-nonroot',
     name: 'BR MOD NONROOT APKMOD FF',
     category: 'Non-Root',
     maintenance: true,
+    demoVideoUrl: 'https://t.me/TATSAR_SUPPORT',
+    updateFileUrl: 'https://t.me/TATSAR_SUPPORT',
     thumb: makeDemoThumb('BR MOD NONROOT', '#f59e0b'),
-    durations: [
-      { id: '1d', label: '1 DAYS', price: 45.0 }
-    ]
+    durations: [{ id: '1d', label: '1 DAYS', price: 45.0 }],
+    keyStock: { '1d': [] }
   },
   {
     id: 'delta-proxy-ios',
     name: 'DELTA PROXY IOS IPHONE FF',
     category: 'iOS',
     maintenance: false,
+    demoVideoUrl: 'https://t.me/TATSAR_SUPPORT',
+    updateFileUrl: 'https://t.me/TATSAR_SUPPORT',
     thumb: makeDemoThumb('DELTA PROXY IOS PREVIEW', '#a855f7'),
     durations: [
       { id: '1d', label: '1 DAYS', price: 99.0 },
       { id: '7d', label: '7 DAYS', price: 299.0 }
-    ]
+    ],
+    keyStock: {
+      '1d': ['TATSER-IOS-1D-X901'],
+      '7d': ['TATSER-IOS-7D-Z999']
+    }
   }
 ];
 
@@ -101,11 +119,20 @@ const TOP_RESELLERS = [
 
 const defaultState = {
   isLoggedIn: false,
+  isAdmin: false,
+  adminId: ADMIN_ID,
+  settings: {
+    adminId: ADMIN_ID,
+    upiId: '9694421148@fam',
+    merchantName: 'TATSER BHAI SHOP',
+    qrImageUrl: ''
+  },
+  products: DEFAULT_PRODUCTS,
   user: {
+    userId: 'Aditya1',
     username: 'Aditya1',
     email: 'adjchrvudkfg@gmail.com',
-    password: '123456',
-    authorizedDevice: 'Android Chrome • Verified'
+    password: '123456'
   },
   walletBalance: 0.0,
   todayDeposit: 0.0,
@@ -126,10 +153,17 @@ const defaultState = {
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(defaultState);
-    return { ...structuredClone(defaultState), ...JSON.parse(raw) };
+    if (!raw) return JSON.parse(JSON.stringify(defaultState));
+    const parsed = JSON.parse(raw);
+    const base = JSON.parse(JSON.stringify(defaultState));
+    return {
+      ...base,
+      ...parsed,
+      settings: { ...base.settings, ...(parsed.settings || {}) },
+      products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : DEFAULT_PRODUCTS
+    };
   } catch {
-    return structuredClone(defaultState);
+    return JSON.parse(JSON.stringify(defaultState));
   }
 }
 
@@ -139,6 +173,7 @@ let selectedCategory = 'All Applications';
 let expandedProductId = null;
 const qtyMap = {};
 let qrCountdownInterval = null;
+let statusPollInterval = null;
 let pendingUpiTxn = null;
 
 function saveState() {
@@ -147,12 +182,16 @@ function saveState() {
 }
 
 function normalizePath(pathname) {
-  const valid = ['/dashboard', '/keys', '/my-keys', '/orders', '/wallet', '/referral', '/profile'];
+  const valid = ['/dashboard', '/keys', '/my-keys', '/orders', '/wallet', '/referral', '/profile', '/admin'];
   return valid.includes(pathname) ? pathname : '/';
 }
 
 function navigate(route) {
   const target = normalizePath(route);
+  if (target === '/admin' && !state.isAdmin) {
+    showToast(`Admin access requires Admin ID ${ADMIN_ID}`);
+    return;
+  }
   currentRoute = target;
   window.history.pushState({}, '', target);
   closeDrawer();
@@ -171,27 +210,45 @@ function formatINR(val) {
 
 function showToast(msg) {
   const toast = document.getElementById('toastBox');
+  if (!toast) return;
   toast.textContent = msg;
   toast.classList.remove('hidden');
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => toast.classList.add('hidden'), 2600);
+  showToast._t = setTimeout(() => toast.classList.add('hidden'), 2800);
 }
 
 function syncHeaderUI() {
   const guestNav = document.getElementById('guestNavActions');
   const authNav = document.getElementById('authNavActions');
   const walletAmt = document.getElementById('topWalletAmount');
+  const adminLink = document.querySelector('.admin-only-link');
+  const drawerRole = document.getElementById('drawerRoleLabel');
 
   if (state.isLoggedIn) {
-    guestNav.classList.add('hidden');
-    authNav.classList.remove('hidden');
-    walletAmt.textContent = formatINR(state.walletBalance);
+    guestNav?.classList.add('hidden');
+    authNav?.classList.remove('hidden');
+    if (walletAmt) walletAmt.textContent = formatINR(state.walletBalance);
   } else {
-    guestNav.classList.remove('hidden');
-    authNav.classList.add('hidden');
+    guestNav?.classList.remove('hidden');
+    authNav?.classList.add('hidden');
+  }
+
+  if (state.isAdmin) {
+    adminLink?.classList.remove('hidden');
+    if (drawerRole) drawerRole.textContent = `ADMIN • ${ADMIN_ID}`;
+  } else {
+    adminLink?.classList.add('hidden');
+    if (drawerRole) drawerRole.textContent = 'RESELLER ACCESS';
   }
 }
 
+function getStockCount(product, durationId) {
+  return (product.keyStock?.[durationId] || []).length;
+}
+
+function getTotalProductStock(product) {
+  return Object.values(product.keyStock || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+}
 function renderBannerCard() {
   return `
     <section class="card neon-amber banner-card">
@@ -224,25 +281,28 @@ function setQty(productId, durationId, nextVal) {
 }
 
 function renderStorefrontOrKeys(isKeysPage = false) {
-  const categories = ['All Applications', ...new Set(PRODUCTS.map((p) => p.category))];
+  const categories = ['All Applications', ...new Set(state.products.map((p) => p.category))];
   const filtered =
     selectedCategory === 'All Applications'
-      ? PRODUCTS
-      : PRODUCTS.filter((p) => p.category === selectedCategory);
+      ? state.products
+      : state.products.filter((p) => p.category === selectedCategory);
 
   const cardsHtml = filtered
     .map((p) => {
       const isExpanded = expandedProductId === p.id;
+      const totalStock = getTotalProductStock(p);
+
       const durationsHtml = isExpanded
         ? `
           <div class="durations-wrap">
             ${p.durations
               .map((d) => {
                 const q = getQty(p.id, d.id);
+                const stockLeft = getStockCount(p, d.id);
                 return `
                   <div class="duration-row">
                     <div class="duration-top">
-                      <span class="duration-label">${d.label}</span>
+                      <span class="duration-label">${d.label} (${stockLeft} in stock)</span>
                       <span class="duration-price">${formatINR(d.price)}</span>
                     </div>
                     <div class="duration-bottom">
@@ -264,8 +324,8 @@ function renderStorefrontOrKeys(isKeysPage = false) {
       return `
         <article class="card neon-cyan product-card">
           <div class="media-stage ${p.maintenance ? 'is-maintenance' : ''}">
-            <img src="${p.thumb}" alt="${p.name}" />
-            ${!p.maintenance ? `<span class="demo-chip">▶ Demo</span><button type="button" class="play-overlay-btn" data-demo="${p.name}">▶</button>` : ''}
+            <img src="${p.thumb || makeDemoThumb(p.name, '#38bdf8')}" alt="${p.name}" />
+            ${!p.maintenance ? `<span class="demo-chip">▶ Demo</span><span class="stock-chip">🔑 Stock: ${totalStock}</span><button type="button" class="play-overlay-btn" data-demo-pid="${p.id}">▶</button>` : ''}
             ${
               p.maintenance
                 ? `
@@ -281,8 +341,8 @@ function renderStorefrontOrKeys(isKeysPage = false) {
           <h3 class="product-title">${p.name}</h3>
 
           <div class="action-row-2">
-            <button type="button" class="btn-dark-action" data-update-file="${p.name}">📄 CHECK UPDATE FILE</button>
-            <button type="button" class="btn-dark-action" data-feedback="${p.name}">▶ CHECK VIDEO / FEEDBACK</button>
+            <button type="button" class="btn-dark-action" data-update-pid="${p.id}">📄 CHECK UPDATE FILE</button>
+            <button type="button" class="btn-dark-action" data-demo-pid="${p.id}">▶ CHECK VIDEO / FEEDBACK</button>
           </div>
 
           ${
@@ -303,12 +363,105 @@ function renderStorefrontOrKeys(isKeysPage = false) {
       <select class="select-input" id="categoryFilterSelect">
         ${categories.map((c) => `<option value="${c}" ${c === selectedCategory ? 'selected' : ''}>${c}</option>`).join('')}
       </select>
+      ${
+        state.isAdmin
+          ? `<button type="button" class="btn-purple" style="width:100%;" data-go="/admin">🛡️ Open Admin Panel (${ADMIN_ID})</button>`
+          : ''
+      }
     </section>
     ${cardsHtml}
     ${renderFooter()}
   `;
 }
 
+function renderAdminPanel() {
+  if (!state.isAdmin) {
+    return `
+      <section class="card neon-red center-card">
+        <div class="small-label" style="color:#fca5a5;">ADMIN ACCESS RESTRICTED</div>
+        <p style="margin-top:8px;">Sign in with Admin ID <strong>${ADMIN_ID}</strong> to manage keys, demo videos, and UPI QR.</p>
+      </section>
+    `;
+  }
+
+  const productOptions = state.products
+    .map((p) => `<option value="${p.id}">${p.name}</option>`)
+    .join('');
+
+  const firstProd = state.products[0];
+  const durationOptions = (firstProd?.durations || [])
+    .map((d) => `<option value="${d.id}">${d.label} (${formatINR(d.price)})</option>`)
+    .join('');
+
+  return `
+    ${renderBannerCard()}
+
+    <section class="card neon-purple">
+      <h3 class="section-heading">🔑 Admin: Add License Keys</h3>
+      <p class="section-sub">Admin ID: <strong>${ADMIN_ID}</strong> — Add one or multiple keys (comma or newline separated).</p>
+      <form id="adminAddKeysForm">
+        <label class="field-label">
+          <span>SELECT PRODUCT</span>
+          <select class="select-input" id="adminKeyProductSelect">${productOptions}</select>
+        </label>
+        <label class="field-label">
+          <span>SELECT DURATION</span>
+          <select class="select-input" id="adminKeyDurationSelect">${durationOptions}</select>
+        </label>
+        <label class="field-label">
+          <span>LICENSE KEYS</span>
+          <textarea id="adminKeysInput" rows="3" placeholder="TATSER-KEY-111&#10;TATSER-KEY-222" required></textarea>
+        </label>
+        <button type="submit" class="btn-purple" style="width:100%;">+ Add Keys to Stock</button>
+      </form>
+    </section>
+
+    <section class="card neon-cyan">
+      <h3 class="section-heading">▶ Admin: Set Demo Video &amp; Status</h3>
+      <form id="adminDemoForm">
+        <label class="field-label">
+          <span>SELECT PRODUCT</span>
+          <select class="select-input" id="adminDemoProductSelect">${productOptions}</select>
+        </label>
+        <label class="field-label">
+          <span>DEMO VIDEO / FEEDBACK URL</span>
+          <input type="text" id="adminDemoUrlInput" value="${firstProd?.demoVideoUrl || ''}" required />
+        </label>
+        <label class="field-label">
+          <span>UPDATE FILE URL</span>
+          <input type="text" id="adminUpdateUrlInput" value="${firstProd?.updateFileUrl || ''}" />
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="adminMaintenanceCheckbox" ${firstProd?.maintenance ? 'checked' : ''} />
+          <span>Mark Product Under Maintenance</span>
+        </label>
+        <button type="submit" class="btn-cyan">💾 Save Demo Video &amp; Status</button>
+      </form>
+    </section>
+
+    <section class="card neon-green">
+      <h3 class="section-heading">📱 Admin: UPI QR &amp; Telegram Approval</h3>
+      <p class="section-sub">QR checkout uses <strong>${state.settings.upiId}</strong> and sends approval requests to your Telegram channel.</p>
+      <form id="adminQrForm">
+        <label class="field-label">
+          <span>MERCHANT NAME</span>
+          <input type="text" id="adminMerchantNameInput" value="${state.settings.merchantName}" required />
+        </label>
+        <label class="field-label">
+          <span>UPI ID</span>
+          <input type="text" id="adminUpiIdInput" value="${state.settings.upiId}" required />
+        </label>
+        <label class="field-label">
+          <span>CUSTOM QR IMAGE URL OR DATA-URL (OPTIONAL)</span>
+          <input type="text" id="adminQrImageInput" value="${state.settings.qrImageUrl || ''}" placeholder="https://... or data:image/png;base64,..." />
+        </label>
+        <button type="submit" class="btn-copy-green" style="margin-bottom:0;">✅ Save UPI QR Settings</button>
+      </form>
+    </section>
+
+    ${renderFooter()}
+  `;
+}
 function renderDashboard() {
   const neededForReseller = Math.max(0, 10 - state.totalSpent);
   const progressPct = Math.min(100, Math.round((state.totalSpent / 10) * 100));
@@ -412,9 +565,9 @@ function renderDashboard() {
         <span class="tile-icon">🎁</span>
         <span>REFERRAL</span>
       </button>
-      <button type="button" class="tile-btn neon-purple" data-go="/profile">
-        <span class="tile-icon">👤</span>
-        <span>PROFILE</span>
+      <button type="button" class="tile-btn neon-purple" data-go="${state.isAdmin ? '/admin' : '/profile'}">
+        <span class="tile-icon">${state.isAdmin ? '🛡️' : '👤'}</span>
+        <span>${state.isAdmin ? 'ADMIN' : 'PROFILE'}</span>
       </button>
     </section>
 
@@ -514,7 +667,6 @@ function renderReferral() {
     ${renderFooter()}
   `;
 }
-
 function renderProfile() {
   return `
     ${renderBannerCard()}
@@ -522,7 +674,7 @@ function renderProfile() {
     <section class="card neon-cyan">
       <h3 class="section-heading">My Settings</h3>
       <p class="section-sub">Configure profile settings, change security passwords, or reset device logs.</p>
-      <div class="badge-count">👤 ${state.user.username}</div>
+      <div class="badge-count">👤 ${state.user.username} ${state.isAdmin ? `(Admin: ${ADMIN_ID})` : ''}</div>
     </section>
 
     <section class="card neon-cyan">
@@ -715,7 +867,7 @@ function renderWallet() {
                   <td>${t.type}</td>
                   <td>${t.ref}</td>
                   <td>${t.date}</td>
-                  <td style="color:#34d399;">+${formatINR(t.amount)}</td>
+                  <td style="color:${t.status === 'REJECTED' ? '#f87171' : '#34d399'};">${t.status === 'REJECTED' ? 'REJECTED' : '+' + formatINR(t.amount)}</td>
                 </tr>
               `
                 )
@@ -739,7 +891,8 @@ function renderWallet() {
     </section>
 
     <section class="card neon-green center-card">
-      <div style="font-weight:800;font-size:1.05rem;margin-bottom:12px;">⚡ Instant UPI Deposit</div>
+      <div style="font-weight:800;font-size:1.05rem;margin-bottom:6px;">⚡ Instant UPI Deposit</div>
+      <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:12px;">UPI: <strong style="color:#fff;">${state.settings.upiId}</strong> • Telegram Channel Approval</div>
       <button type="button" class="btn-yt-red" id="howToDepositBtn">▶ HOW TO DEPOSIT?</button>
     </section>
 
@@ -761,51 +914,50 @@ function renderWallet() {
     ${renderFooter()}
   `;
 }
-
-function drawQrMatrixOnCanvas(canvas, text) {
-  const ctx = canvas.getContext('2d');
-  const size = 21;
-  const cell = Math.floor(canvas.width / size);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  let hash = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  ctx.fillStyle = '#04070d';
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const isFinder =
-        (r < 7 && c < 7) ||
-        (r < 7 && c >= size - 7) ||
-        (r >= size - 7 && c < 7);
-      if (isFinder) {
-        const border =
-          r === 0 || r === 6 || c === 0 || c === 6 ||
-          (r >= size - 7 && (r === size - 7 || r === size - 1)) ||
-          (c >= size - 7 && (c === size - 7 || c === size - 1));
-        const center =
-          (r >= 2 && r <= 4 && c >= 2 && c <= 4) ||
-          (r >= 2 && r <= 4 && c >= size - 5 && c <= size - 3) ||
-          (r >= size - 5 && r <= size - 3 && c >= 2 && c <= 4);
-        if (border || center) {
-          ctx.fillRect(c * cell, r * cell, cell, cell);
+async function pollDepositApproval(txnId) {
+  clearInterval(statusPollInterval);
+  statusPollInterval = setInterval(async () => {
+    try {
+      const res = await fetch(`/api/deposits/status/${encodeURIComponent(txnId)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const status = data?.request?.status;
+      const statusEl = document.getElementById('qrApprovalStatus');
+      if (status === 'APPROVED') {
+        clearInterval(statusPollInterval);
+        if (statusEl) {
+          statusEl.textContent = '✅ Approved on Telegram Channel! Wallet Credited.';
+          statusEl.style.color = '#34d399';
         }
-      } else {
-        const bit = ((hash >>> ((r * size + c) % 24)) ^ (r * 31 + c * 17)) & 1;
-        if (bit) ctx.fillRect(c * cell, r * cell, cell, cell);
+        state.walletBalance = Number(data.walletBalance ?? state.walletBalance);
+        state.todayDeposit = Number(data.todayDeposit ?? state.todayDeposit);
+        const existingTx = state.transactions.find((t) => t.id === txnId);
+        if (existingTx) existingTx.status = 'APPROVED';
+        saveState();
+        setTimeout(() => {
+          closeUpiCheckoutModal();
+          render();
+          showToast('Deposit approved via Telegram Channel');
+        }, 900);
+      } else if (status === 'REJECTED') {
+        clearInterval(statusPollInterval);
+        if (statusEl) {
+          statusEl.textContent = '❌ Rejected on Telegram Channel.';
+          statusEl.style.color = '#f87171';
+        }
+        const existingTx = state.transactions.find((t) => t.id === txnId);
+        if (existingTx) existingTx.status = 'REJECTED';
+        saveState();
       }
-    }
-  }
+    } catch (_) {}
+  }, 3000);
 }
 
-function openUpiCheckoutModal(amount) {
+async function openUpiCheckoutModal(amount) {
   const txnId = 'TS' + Array.from({ length: 14 }, () => '0123456789ABCDEF'[Math.floor(Math.random() * 16)]).join('');
-  const upiString = `upi://pay?pa=tatsershop@upi&pn=TATSER%20BHAI%20SHOP&tr=${txnId}&am=${Number(amount).toFixed(2)}&cu=INR`;
+  const upiId = state.settings.upiId || '9694421148@fam';
+  const merchantName = encodeURIComponent(state.settings.merchantName || 'TATSER BHAI SHOP');
+  const upiString = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${merchantName}&tr=${txnId}&am=${Number(amount).toFixed(2)}&cu=INR`;
 
   pendingUpiTxn = {
     id: txnId,
@@ -813,13 +965,85 @@ function openUpiCheckoutModal(amount) {
     date: new Date().toLocaleDateString('en-IN')
   };
 
+  document.getElementById('qrMerchantName').textContent = state.settings.merchantName || 'TATSER BHAI SHOP';
+  document.getElementById('qrUpiIdLabel').textContent = upiId;
   document.getElementById('qrAmountDisplay').textContent = formatINR(amount);
   document.getElementById('qrTxnDisplay').textContent = `Transaction ID: ${txnId}`;
+
+  const statusEl = document.getElementById('qrApprovalStatus');
+  statusEl.textContent = 'Sending request to Telegram Channel for approval...';
+  statusEl.style.color = '#fbbf24';
+
   document.getElementById('gpayDeepLink').href = upiString;
   document.getElementById('paytmDeepLink').href = upiString;
 
+  const customImg = document.getElementById('qrCustomImage');
   const canvas = document.getElementById('upiQrCanvas');
-  drawQrMatrixOnCanvas(canvas, upiString);
+
+  if (state.settings.qrImageUrl) {
+    customImg.src = state.settings.qrImageUrl;
+    customImg.classList.remove('hidden');
+    canvas.classList.add('hidden');
+  } else {
+    customImg.classList.add('hidden');
+    canvas.classList.remove('hidden');
+
+    if (window.QRCode && typeof window.QRCode.toCanvas === 'function') {
+      window.QRCode.toCanvas(
+        canvas,
+        upiString,
+        {
+          width: 210,
+          margin: 2,
+          color: {
+            dark: '#04070d',
+            light: '#ffffff'
+          }
+        },
+        (err) => {
+          if (err) {
+            customImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=210x210&data=${encodeURIComponent(upiString)}`;
+            customImg.classList.remove('hidden');
+            canvas.classList.add('hidden');
+          }
+        }
+      );
+    } else {
+      customImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=210x210&data=${encodeURIComponent(upiString)}`;
+      customImg.classList.remove('hidden');
+      canvas.classList.add('hidden');
+    }
+  }
+
+  state.transactions.unshift({
+    id: txnId,
+    type: 'UPI DEPOSIT',
+    ref: `${upiId} (Pending Telegram Approval)`,
+    date: pendingUpiTxn.date,
+    amount: Number(amount),
+    status: 'PENDING'
+  });
+  saveState();
+
+  try {
+    const resp = await fetch('/api/deposits/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: txnId,
+        userId: state.user.userId || state.user.username,
+        amount: Number(amount)
+      })
+    });
+    const out = await resp.json();
+    if (out?.telegram?.sent) {
+      statusEl.textContent = '📨 Approval request sent to Telegram Channel! Waiting for Approve/Reject.';
+    } else {
+      statusEl.textContent = '⚠️ Request created. Configure BOT_TOKEN & TELEGRAM_CHANNEL_ID on server for live channel buttons.';
+    }
+  } catch {
+    statusEl.textContent = '⚠️ Offline mode: request recorded locally.';
+  }
 
   document.getElementById('upiQrModal').classList.remove('hidden');
 
@@ -838,21 +1062,24 @@ function openUpiCheckoutModal(amount) {
   };
   updateTimerLabel();
   qrCountdownInterval = setInterval(updateTimerLabel, 1000);
+
+  pollDepositApproval(txnId);
 }
 
 function closeUpiCheckoutModal() {
   clearInterval(qrCountdownInterval);
+  clearInterval(statusPollInterval);
   document.getElementById('upiQrModal').classList.add('hidden');
 }
 
-function handleBuyDuration(productId, durationId) {
+async function handleBuyDuration(productId, durationId) {
   if (!state.isLoggedIn) {
     openLoginModal();
     showToast('Please sign in first to purchase keys');
     return;
   }
 
-  const prod = PRODUCTS.find((p) => p.id === productId);
+  const prod = state.products.find((p) => p.id === productId);
   const dur = prod?.durations.find((d) => d.id === durationId);
   if (!prod || !dur) return;
 
@@ -865,25 +1092,43 @@ function handleBuyDuration(productId, durationId) {
     return;
   }
 
+  const nowStr = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+  const createdKeys = [];
+
+  for (let i = 0; i < qty; i++) {
+    let keyCode = null;
+    try {
+      const r = await fetch('/api/keys/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productId, durationId })
+      });
+      if (r.ok) {
+        const d = await r.json();
+        keyCode = d.key;
+      }
+    } catch (_) {}
+
+    if (!keyCode) {
+      const localStock = prod.keyStock?.[durationId] || [];
+      keyCode = localStock.shift() || `TATSER-${Math.random().toString(36).substring(2, 8).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    }
+
+    createdKeys.push(keyCode);
+    state.keys.unshift({
+      product: prod.name,
+      duration: dur.label,
+      code: keyCode,
+      date: nowStr
+    });
+  }
+
   state.walletBalance = Number((state.walletBalance - totalPrice).toFixed(2));
   state.totalSpent = Number((state.totalSpent + totalPrice).toFixed(2));
   state.todaySalesCount += qty;
   state.todaySalesAmount = Number((state.todaySalesAmount + totalPrice).toFixed(2));
   state.monthlySalesCount += qty;
   state.monthlySalesAmount = Number((state.monthlySalesAmount + totalPrice).toFixed(2));
-
-  const nowStr = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
-  const createdKeys = [];
-  for (let i = 0; i < qty; i++) {
-    const code = `TATSER-${Math.random().toString(36).substring(2, 8).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-    createdKeys.push(code);
-    state.keys.unshift({
-      product: prod.name,
-      duration: dur.label,
-      code,
-      date: nowStr
-    });
-  }
 
   state.orders.unshift({
     details: `${prod.name} • ${dur.label} x${qty}`,
@@ -896,16 +1141,12 @@ function handleBuyDuration(productId, durationId) {
   render();
   showToast(`Purchased ${qty} key(s): ${createdKeys[0]}`);
 }
-
 function render() {
   const root = document.getElementById('appRoot');
+  if (!root) return;
 
   if (!state.isLoggedIn) {
-    if (currentRoute === '/dashboard') {
-      root.innerHTML = `${renderStorefrontOrKeys(false)}`;
-    } else {
-      root.innerHTML = renderStorefrontOrKeys(false);
-    }
+    root.innerHTML = renderStorefrontOrKeys(false);
   } else {
     switch (currentRoute) {
       case '/dashboard':
@@ -928,6 +1169,9 @@ function render() {
         break;
       case '/profile':
         root.innerHTML = renderProfile();
+        break;
+      case '/admin':
+        root.innerHTML = renderAdminPanel();
         break;
       default:
         root.innerHTML = renderStorefrontOrKeys(false);
@@ -970,16 +1214,24 @@ function bindDynamicEvents() {
     });
   });
 
-  document.querySelectorAll('[data-demo]').forEach((btn) => {
-    btn.addEventListener('click', () => showToast(`Playing demo for ${btn.getAttribute('data-demo')}`));
+  document.querySelectorAll('[data-demo-pid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const prod = state.products.find((p) => p.id === btn.getAttribute('data-demo-pid'));
+      if (prod?.demoVideoUrl) {
+        window.open(prod.demoVideoUrl, '_blank', 'noopener,noreferrer');
+        showToast(`Opening demo video for ${prod.name}`);
+      }
+    });
   });
 
-  document.querySelectorAll('[data-update-file]').forEach((btn) => {
-    btn.addEventListener('click', () => showToast(`Latest update file ready for ${btn.getAttribute('data-update-file')}`));
-  });
-
-  document.querySelectorAll('[data-feedback]').forEach((btn) => {
-    btn.addEventListener('click', () => showToast(`Opening video & feedback for ${btn.getAttribute('data-feedback')}`));
+  document.querySelectorAll('[data-update-pid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const prod = state.products.find((p) => p.id === btn.getAttribute('data-update-pid'));
+      if (prod?.updateFileUrl) {
+        window.open(prod.updateFileUrl, '_blank', 'noopener,noreferrer');
+        showToast(`Opening update file for ${prod.name}`);
+      }
+    });
   });
 
   document.querySelectorAll('[data-go]').forEach((btn) => {
@@ -1015,7 +1267,7 @@ function bindDynamicEvents() {
   const howToDepBtn = document.getElementById('howToDepositBtn');
   if (howToDepBtn) {
     howToDepBtn.addEventListener('click', () =>
-      showToast('Enter amount (₹1–₹10,000), scan QR or open GPay/Paytm, then tap Confirm Paid')
+      showToast(`Pay to ${state.settings.upiId} via QR/GPay/Paytm; approval comes from Telegram channel`)
     );
   }
 
@@ -1029,6 +1281,122 @@ function bindDynamicEvents() {
         return;
       }
       openUpiCheckoutModal(amt);
+    });
+  }
+
+  const adminAddKeysForm = document.getElementById('adminAddKeysForm');
+  if (adminAddKeysForm) {
+    const prodSel = document.getElementById('adminKeyProductSelect');
+    const durSel = document.getElementById('adminKeyDurationSelect');
+    prodSel.addEventListener('change', () => {
+      const p = state.products.find((item) => item.id === prodSel.value);
+      durSel.innerHTML = (p?.durations || [])
+        .map((d) => `<option value="${d.id}">${d.label} (${formatINR(d.price)})</option>`)
+        .join('');
+    });
+
+    adminAddKeysForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pid = prodSel.value;
+      const did = durSel.value;
+      const rawKeys = document.getElementById('adminKeysInput').value;
+      const parsedKeys = rawKeys
+        .split(/[\n,]+/)
+        .map((k) => k.trim())
+        .filter(Boolean);
+
+      if (!parsedKeys.length) {
+        showToast('Enter at least one key');
+        return;
+      }
+
+      const targetProd = state.products.find((item) => item.id === pid);
+      if (!targetProd.keyStock) targetProd.keyStock = {};
+      if (!targetProd.keyStock[did]) targetProd.keyStock[did] = [];
+      targetProd.keyStock[did].push(...parsedKeys);
+      saveState();
+
+      try {
+        await fetch('/api/admin/keys', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ adminId: ADMIN_ID, productId: pid, durationId: did, keys: parsedKeys })
+        });
+      } catch (_) {}
+
+      document.getElementById('adminKeysInput').value = '';
+      render();
+      showToast(`${parsedKeys.length} key(s) added to stock`);
+    });
+  }
+
+  const adminDemoForm = document.getElementById('adminDemoForm');
+  if (adminDemoForm) {
+    const demoProdSel = document.getElementById('adminDemoProductSelect');
+    const demoUrlInp = document.getElementById('adminDemoUrlInput');
+    const updUrlInp = document.getElementById('adminUpdateUrlInput');
+    const maintChk = document.getElementById('adminMaintenanceCheckbox');
+
+    demoProdSel.addEventListener('change', () => {
+      const p = state.products.find((item) => item.id === demoProdSel.value);
+      if (p) {
+        demoUrlInp.value = p.demoVideoUrl || '';
+        updUrlInp.value = p.updateFileUrl || '';
+        maintChk.checked = Boolean(p.maintenance);
+      }
+    });
+
+    adminDemoForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const p = state.products.find((item) => item.id === demoProdSel.value);
+      if (!p) return;
+      p.demoVideoUrl = demoUrlInp.value.trim();
+      p.updateFileUrl = updUrlInp.value.trim();
+      p.maintenance = maintChk.checked;
+      saveState();
+
+      try {
+        await fetch('/api/admin/demo-video', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            adminId: ADMIN_ID,
+            productId: p.id,
+            demoVideoUrl: p.demoVideoUrl,
+            updateFileUrl: p.updateFileUrl,
+            maintenance: p.maintenance
+          })
+        });
+      } catch (_) {}
+
+      render();
+      showToast('Demo video & product status saved');
+    });
+  }
+
+  const adminQrForm = document.getElementById('adminQrForm');
+  if (adminQrForm) {
+    adminQrForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      state.settings.merchantName = document.getElementById('adminMerchantNameInput').value.trim() || 'TATSER BHAI SHOP';
+      state.settings.upiId = document.getElementById('adminUpiIdInput').value.trim() || '9694421148@fam';
+      state.settings.qrImageUrl = document.getElementById('adminQrImageInput').value.trim();
+      saveState();
+
+      try {
+        await fetch('/api/admin/qr-settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            adminId: ADMIN_ID,
+            merchantName: state.settings.merchantName,
+            upiId: state.settings.upiId,
+            qrImageUrl: state.settings.qrImageUrl
+          })
+        });
+      } catch (_) {}
+
+      showToast('UPI QR settings updated');
     });
   }
 
@@ -1075,66 +1443,67 @@ function bindDynamicEvents() {
         showToast('Password confirmation failed');
         return;
       }
-      state.user.authorizedDevice = 'Fresh Device Session';
       saveState();
       devForm.reset();
       showToast('Authorized device logs reset');
     });
   }
 }
-
 function openLoginModal() {
-  document.getElementById('loginModal').classList.remove('hidden');
+  document.getElementById('loginModal')?.classList.remove('hidden');
 }
 
 function closeLoginModal() {
-  document.getElementById('loginModal').classList.add('hidden');
+  document.getElementById('loginModal')?.classList.add('hidden');
 }
 
 function openDrawer() {
-  document.getElementById('navDrawer').classList.remove('hidden');
+  document.getElementById('navDrawer')?.classList.remove('hidden');
 }
 
 function closeDrawer() {
-  document.getElementById('navDrawer').classList.add('hidden');
+  document.getElementById('navDrawer')?.classList.add('hidden');
 }
 
-function completeSignIn(usernameVal) {
-  if (usernameVal) state.user.username = usernameVal;
+function completeSignIn(inputVal) {
+  const cleaned = String(inputVal || 'Aditya1').trim();
+  const matchedAdmin = cleaned === ADMIN_ID;
+  state.isAdmin = matchedAdmin;
+  state.user.userId = cleaned || 'Aditya1';
+  state.user.username = matchedAdmin ? `Admin_${ADMIN_ID}` : cleaned || 'Aditya1';
   state.isLoggedIn = true;
   saveState();
   closeLoginModal();
-  navigate('/dashboard');
-  showToast(`Welcome to TATSER - SHOP, ${state.user.username}`);
+  navigate(matchedAdmin ? '/admin' : '/dashboard');
+  showToast(matchedAdmin ? `Admin logged in (${ADMIN_ID})` : `Welcome to TATSER - SHOP, ${state.user.username}`);
 }
 
-document.getElementById('brandHomeBtn').addEventListener('click', () => {
-  navigate(state.isLoggedIn ? '/dashboard' : '/');
+document.getElementById('brandHomeBtn')?.addEventListener('click', () => {
+  navigate(state.isLoggedIn ? (state.isAdmin ? '/admin' : '/dashboard') : '/');
 });
 
-document.getElementById('openLoginModalBtn').addEventListener('click', openLoginModal);
-document.getElementById('closeLoginModalBtn').addEventListener('click', closeLoginModal);
+document.getElementById('openLoginModalBtn')?.addEventListener('click', openLoginModal);
+document.getElementById('closeLoginModalBtn')?.addEventListener('click', closeLoginModal);
 
-document.getElementById('loginForm').addEventListener('submit', (e) => {
+document.getElementById('loginForm')?.addEventListener('submit', (e) => {
   e.preventDefault();
-  const u = document.getElementById('loginUsername').value.trim();
-  completeSignIn(u || 'Aditya1');
+  completeSignIn(document.getElementById('loginUsername')?.value);
 });
 
-document.getElementById('googleSignInBtn').addEventListener('click', () => {
+document.getElementById('googleSignInBtn')?.addEventListener('click', () => {
   completeSignIn('Aditya1');
 });
 
-document.getElementById('quickDemoAccountLink').addEventListener('click', (e) => {
+document.getElementById('quickDemoAccountLink')?.addEventListener('click', (e) => {
   e.preventDefault();
   completeSignIn('Aditya1');
 });
 
-document.getElementById('topWalletBtn').addEventListener('click', () => navigate('/wallet'));
-document.getElementById('openDrawerBtn').addEventListener('click', openDrawer);
-document.getElementById('closeDrawerBtn').addEventListener('click', closeDrawer);
+document.getElementById('topWalletBtn')?.addEventListener('click', () => navigate('/wallet'));
+document.getElementById('openDrawerBtn')?.addEventListener('click', openDrawer);
+document.getElementById('closeDrawerBtn')?.addEventListener('click', closeDrawer);
 
-document.getElementById('navDrawer').addEventListener('click', (e) => {
+document.getElementById('navDrawer')?.addEventListener('click', (e) => {
   if (e.target.id === 'navDrawer') closeDrawer();
 });
 
@@ -1148,48 +1517,63 @@ document.querySelectorAll('.drawer-link[data-nav]').forEach((btn) => {
       'my-keys': '/my-keys',
       orders: '/orders',
       referral: '/referral',
-      profile: '/profile'
+      profile: '/profile',
+      admin: '/admin'
     };
     navigate(routeMap[navKey] || '/dashboard');
   });
 });
 
-document.getElementById('logoutBtn').addEventListener('click', () => {
+document.getElementById('logoutBtn')?.addEventListener('click', () => {
   state.isLoggedIn = false;
+  state.isAdmin = false;
   saveState();
   closeDrawer();
   navigate('/');
   showToast('Logged out');
 });
 
-document.getElementById('closeUpiQrModalBtn').addEventListener('click', closeUpiCheckoutModal);
+document.getElementById('closeUpiQrModalBtn')?.addEventListener('click', closeUpiCheckoutModal);
 
-document.getElementById('saveQrBtn').addEventListener('click', () => {
+document.getElementById('saveQrBtn')?.addEventListener('click', () => {
+  const customImg = document.getElementById('qrCustomImage');
   const canvas = document.getElementById('upiQrCanvas');
   const link = document.createElement('a');
   link.download = `${pendingUpiTxn?.id || 'tatser-upi-qr'}.png`;
-  link.href = canvas.toDataURL('image/png');
+  link.href = customImg && !customImg.classList.contains('hidden') ? customImg.src : canvas.toDataURL('image/png');
   link.click();
   showToast('QR code saved');
 });
 
-document.getElementById('confirmUpiPaidBtn').addEventListener('click', () => {
+document.getElementById('checkApprovalBtn')?.addEventListener('click', async () => {
   if (!pendingUpiTxn) return;
-  const amt = pendingUpiTxn.amount;
-  state.walletBalance = Number((state.walletBalance + amt).toFixed(2));
-  state.todayDeposit = Number((state.todayDeposit + amt).toFixed(2));
-  state.transactions.unshift({
-    id: pendingUpiTxn.id,
-    type: 'UPI DEPOSIT',
-    ref: 'Instant UPI QR',
-    date: pendingUpiTxn.date,
-    amount: amt
-  });
-  pendingUpiTxn = null;
-  saveState();
-  closeUpiCheckoutModal();
-  render();
-  showToast(`${formatINR(amt)} added to wallet`);
+  try {
+    const res = await fetch(`/api/deposits/status/${encodeURIComponent(pendingUpiTxn.id)}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.request?.status === 'APPROVED') {
+        state.walletBalance = Number(data.walletBalance ?? state.walletBalance);
+        state.todayDeposit = Number(data.todayDeposit ?? state.todayDeposit);
+        const tx = state.transactions.find((t) => t.id === pendingUpiTxn.id);
+        if (tx) tx.status = 'APPROVED';
+        pendingUpiTxn = null;
+        saveState();
+        closeUpiCheckoutModal();
+        render();
+        showToast('Approved! Balance updated');
+        return;
+      }
+    }
+  } catch (_) {}
+  showToast('Still waiting for Telegram channel approval');
 });
 
-render();
+try {
+  render();
+} catch (err) {
+  console.error('App render error:', err);
+  const root = document.getElementById('appRoot');
+  if (root) {
+    root.innerHTML = `<div class="card neon-red center-card"><div class="small-label" style="color:#fca5a5;">RENDER ERROR</div><p style="margin-top:8px;">${err.message}</p></div>`;
+  }
+}
