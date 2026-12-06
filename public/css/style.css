@@ -1,10 +1,8 @@
 :root {
   --bg-main: #04070d;
   --bg-card: #090e17;
-  --bg-card-2: #0d1421;
   --border-subtle: rgba(148, 163, 184, 0.16);
   --cyan: #19d3ff;
-  --cyan-2: #3b82f6;
   --pink: #ec4899;
   --purple: #8b5cf6;
   --green: #10b981;
@@ -33,7 +31,6 @@ body {
   display: none !important;
 }
 
-/* Background Effects */
 .bg-grid {
   position: fixed;
   inset: 0;
@@ -69,7 +66,6 @@ body {
   background: rgba(139, 92, 246, 0.15);
 }
 
-/* Topbar */
 .topbar {
   position: sticky;
   top: 0;
@@ -202,7 +198,6 @@ body {
   border-radius: 2px;
 }
 
-/* Container */
 .container {
   position: relative;
   z-index: 1;
@@ -214,7 +209,6 @@ body {
   gap: 16px;
 }
 
-/* Cards & Neon Borders */
 .card {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
@@ -252,7 +246,6 @@ body {
   box-shadow: 0 0 22px rgba(239, 68, 68, 0.14);
 }
 
-/* Banner Card */
 .banner-card {
   padding: 12px;
 }
@@ -278,7 +271,6 @@ body {
   letter-spacing: 0.4px;
 }
 
-/* Filter Box */
 .filter-box {
   text-align: center;
 }
@@ -302,9 +294,9 @@ body {
   font-size: 0.92rem;
   font-weight: 600;
   outline: none;
+  margin-bottom: 10px;
 }
 
-/* Product Cards */
 .product-card {
   padding: 14px;
 }
@@ -340,6 +332,20 @@ body {
   font-size: 0.72rem;
   font-weight: 700;
   padding: 4px 10px;
+  border-radius: 8px;
+  z-index: 2;
+}
+
+.stock-chip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(6, 78, 59, 0.88);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 4px 9px;
   border-radius: 8px;
   z-index: 2;
 }
@@ -437,7 +443,6 @@ body {
   cursor: pointer;
 }
 
-/* Duration Rows */
 .durations-wrap {
   margin-top: 12px;
   display: flex;
@@ -519,7 +524,6 @@ body {
   cursor: pointer;
 }
 
-/* Dashboard Stats & Leaderboard */
 .center-card {
   text-align: center;
 }
@@ -563,7 +567,6 @@ body {
 .progress-fill {
   height: 100%;
   background: linear-gradient(90deg, #10b981, #38bdf8);
-  transition: width 0.25s ease;
 }
 
 .progress-sub {
@@ -660,7 +663,6 @@ td {
   font-size: 0.74rem;
 }
 
-/* Quick Tiles */
 .tiles-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -686,7 +688,6 @@ td {
   font-size: 1.35rem;
 }
 
-/* Forms, Referral, Profile, Wallet */
 .section-heading {
   font-size: 1.15rem;
   font-weight: 800;
@@ -744,7 +745,6 @@ td {
   font-weight: 800;
   font-size: 0.85rem;
   cursor: pointer;
-  box-shadow: 0 0 18px rgba(147, 51, 234, 0.35);
 }
 
 .btn-cyan {
@@ -782,19 +782,26 @@ td {
   color: var(--text-muted);
 }
 
-.field-label input {
+.field-label input,
+.field-label textarea {
   width: 100%;
   background: #060a12;
   border: 1px solid rgba(148, 163, 184, 0.25);
   border-radius: 10px;
   padding: 11px 12px;
   color: #fff;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   outline: none;
+  font-family: inherit;
 }
 
-.field-label input:focus {
-  border-color: var(--cyan);
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.84rem;
+  font-weight: 700;
 }
 
 .ref-big-amount {
@@ -920,7 +927,6 @@ td {
   padding: 8px 0 18px;
 }
 
-/* Floating Telegram */
 .fab-telegram {
   position: fixed;
   right: 18px;
@@ -937,7 +943,6 @@ td {
   text-decoration: none;
 }
 
-/* Modals & Drawer */
 .modal-backdrop,
 .drawer-backdrop {
   position: fixed;
@@ -1077,7 +1082,6 @@ td {
   font-weight: 700;
 }
 
-/* UPI QR Modal */
 .merchant-banner {
   display: flex;
   align-items: center;
@@ -1105,6 +1109,15 @@ td {
   border-radius: 14px;
   padding: 14px;
   text-align: center;
+}
+
+.custom-qr-img {
+  width: 210px;
+  height: 210px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #fff;
+  padding: 6px;
 }
 
 .qr-box canvas {
@@ -1138,6 +1151,14 @@ td {
   font-size: 0.72rem;
   color: var(--text-muted);
   margin-top: 4px;
+}
+
+.qr-approval-note {
+  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #fbbf24;
+  margin-top: 6px;
   margin-bottom: 12px;
 }
 
@@ -1231,7 +1252,6 @@ td {
   cursor: pointer;
 }
 
-/* Drawer */
 .drawer-backdrop {
   justify-content: flex-start;
   padding: 0;
@@ -1305,7 +1325,6 @@ td {
   margin-top: 8px;
 }
 
-/* Toast */
 .toast {
   position: fixed;
   bottom: 84px;
