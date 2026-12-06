@@ -4,6 +4,7 @@
   "description": "TATSER SHOP Reseller Access Portal",
   "main": "server.js",
   "scripts": {
+    "build": "echo \"No build step required\"",
     "start": "node server.js"
   },
   "dependencies": {
