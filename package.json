@@ -1,7 +1,7 @@
 {
   "name": "tatser-shop",
-  "version": "1.0.0",
-  "description": "TATSER SHOP Reseller Access Portal",
+  "version": "1.1.0",
+  "description": "TATSER SHOP Reseller Portal with Admin Controls, UPI QR & Telegram Approval",
   "main": "server.js",
   "scripts": {
     "build": "echo \"No build step required\"",
