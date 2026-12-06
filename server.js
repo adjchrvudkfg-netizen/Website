@@ -117,7 +117,6 @@ function readDb() {
 function writeDb(data) {
   fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
 }
-
 async function sendTelegramApprovalRequest(reqObj) {
   if (!BOT_TOKEN || !TELEGRAM_CHANNEL_ID) {
     return { sent: false, reason: 'BOT_TOKEN or TELEGRAM_CHANNEL_ID not configured' };
@@ -163,7 +162,7 @@ function applyApprovalDecision(db, reqId, decision) {
     return { ok: true, status: reqItem.status, amount: reqItem.amount, alreadyProcessed: true };
   }
 
-  reqItem.status = decision; // 'APPROVED' or 'REJECTED'
+  reqItem.status = decision;
   reqItem.updatedAt = new Date().toISOString();
 
   if (decision === 'APPROVED') {
@@ -179,7 +178,6 @@ function applyApprovalDecision(db, reqId, decision) {
   return { ok: true, status: reqItem.status, amount: reqItem.amount, userId: reqItem.userId };
 }
 
-// State sync endpoint
 app.get('/api/bootstrap', (req, res) => {
   const db = readDb();
   res.json({
@@ -190,7 +188,6 @@ app.get('/api/bootstrap', (req, res) => {
   });
 });
 
-// Admin: add keys to a product duration
 app.post('/api/admin/keys', (req, res) => {
   const { adminId, productId, durationId, keys } = req.body;
   const db = readDb();
@@ -215,7 +212,6 @@ app.post('/api/admin/keys', (req, res) => {
   res.json({ ok: true, addedCount: list.length, stockCount: prod.keyStock[durationId].length });
 });
 
-// Admin: update demo video URL & maintenance status
 app.post('/api/admin/demo-video', (req, res) => {
   const { adminId, productId, demoVideoUrl, updateFileUrl, maintenance } = req.body;
   const db = readDb();
@@ -234,7 +230,6 @@ app.post('/api/admin/demo-video', (req, res) => {
   res.json({ ok: true, product: prod });
 });
 
-// Admin: update UPI ID & QR image
 app.post('/api/admin/qr-settings', (req, res) => {
   const { adminId, upiId, merchantName, qrImageUrl } = req.body;
   const db = readDb();
@@ -249,8 +244,6 @@ app.post('/api/admin/qr-settings', (req, res) => {
   writeDb(db);
   res.json({ ok: true, settings: db.settings });
 });
-
-// Create deposit request & send to Telegram Channel for approval
 app.post('/api/deposits/request', async (req, res) => {
   const { id, userId, amount } = req.body;
   const numAmt = Number(amount);
@@ -288,7 +281,6 @@ app.post('/api/deposits/request', async (req, res) => {
   res.json({ ok: true, request: reqObj, telegram: tgResult });
 });
 
-// Poll status of a deposit request
 app.get('/api/deposits/status/:id', (req, res) => {
   const db = readDb();
   const item = db.pendingRequests[req.params.id];
@@ -297,7 +289,6 @@ app.get('/api/deposits/status/:id', (req, res) => {
   res.json({ ok: true, request: item, walletBalance: user.walletBalance, todayDeposit: user.todayDeposit });
 });
 
-// Manual/Admin API approval fallback
 app.post('/api/deposits/decide', (req, res) => {
   const { requestId, decision } = req.body;
   if (!['APPROVED', 'REJECTED'].includes(decision)) {
@@ -309,17 +300,16 @@ app.post('/api/deposits/decide', (req, res) => {
   res.json(out);
 });
 
-// Telegram Bot Webhook for inline Approve / Reject buttons in Channel
 app.post('/api/telegram/webhook', async (req, res) => {
   const cb = req.body?.callback_query;
   if (!cb || !cb.data) return res.sendStatus(200);
 
   const [action, reqId] = String(cb.data).split(':');
+  const decision = action === 'approve_dep' ? 'APPROVED' : action === 'reject_dep' ? 'REJECTED' : null;
   const db = readDb();
   let finalText = '';
 
-  if (action === 'approve_dep' || action === 'reject_dep') {
-    const decision = action === 'approve_dep' ? 'APPROVED' : 'REJECTED';
+  if (decision) {
     const result = applyApprovalDecision(db, reqId, decision);
     writeDb(db);
     finalText = result.ok
@@ -358,7 +348,6 @@ app.post('/api/telegram/webhook', async (req, res) => {
   res.sendStatus(200);
 });
 
-// Consume a key from stock when buying
 app.post('/api/keys/claim', (req, res) => {
   const { productId, durationId } = req.body;
   const db = readDb();
