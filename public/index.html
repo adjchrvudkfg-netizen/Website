@@ -72,12 +72,12 @@
 
       <div class="login-box">
         <h3>Welcome Back</h3>
-        <p class="login-hint">Sign in to manage your licenses</p>
+        <p class="login-hint">Sign in with User ID or Admin ID (8805135936)</p>
 
         <form id="loginForm">
           <label class="field-label">
-            <span>Username or Email</span>
-            <input type="text" id="loginUsername" placeholder="Enter username or email" value="Aditya1" required />
+            <span>Username, Email, or Admin ID</span>
+            <input type="text" id="loginUsername" placeholder="Enter username or 8805135936" value="8805135936" required />
           </label>
 
           <label class="field-label">
@@ -96,7 +96,7 @@
         </button>
 
         <p class="create-account-row">
-          Don't have an account? <a href="#" id="quickDemoAccountLink">Create one here</a>
+          Reseller account? <a href="#" id="quickDemoAccountLink">Sign in as Aditya1</a>
         </p>
       </div>
     </div>
@@ -111,21 +111,23 @@
           <div class="brand-avatar sm">TS</div>
         </div>
         <div>
-          <div class="merchant-name">TATSER BHAI SHOP</div>
-          <div class="merchant-badge">✔ VERIFIED MERCHANT</div>
+          <div class="merchant-name" id="qrMerchantName">TATSER BHAI SHOP</div>
+          <div class="merchant-badge">✔ VERIFIED MERCHANT • <span id="qrUpiIdLabel">9694421148@fam</span></div>
         </div>
       </div>
 
       <div class="qr-box">
+        <img id="qrCustomImage" class="custom-qr-img hidden" alt="Payment QR" />
         <canvas id="upiQrCanvas" width="210" height="210"></canvas>
         <button type="button" class="btn-save-qr" id="saveQrBtn">⬇ Save QR to Gallery</button>
       </div>
 
       <div class="qr-amount" id="qrAmountDisplay">₹0.00</div>
       <div class="qr-txn-id" id="qrTxnDisplay">Transaction ID: -</div>
+      <div class="qr-approval-note" id="qrApprovalStatus">Sent to Telegram Channel for approval...</div>
 
       <div class="pay-apps-box">
-        <div class="pay-apps-title">PAY BY APPS</div>
+        <div class="pay-apps-title">PAY BY APPS (UPI: 9694421148@fam)</div>
         <div class="pay-apps-grid">
           <a class="pay-app-btn" id="gpayDeepLink" href="#">
             <strong>GPay</strong>
@@ -142,9 +144,9 @@
         <div class="timer-circle" id="qrTimerDisplay">08:00</div>
         <div class="timer-copy">
           <div class="timer-title">SESSION EXPIRES IN</div>
-          <div class="timer-sub">Complete payment before timer ends</div>
+          <div class="timer-sub">Telegram channel approval syncs live</div>
         </div>
-        <button type="button" class="btn-confirm-upi" id="confirmUpiPaidBtn">Confirm Paid</button>
+        <button type="button" class="btn-confirm-upi" id="checkApprovalBtn">Check Status</button>
       </div>
     </div>
   </div>
@@ -155,7 +157,7 @@
       <div class="drawer-head">
         <div>
           <div class="drawer-title">TATSER - SHOP</div>
-          <div class="drawer-sub">RESELLER ACCESS</div>
+          <div class="drawer-sub" id="drawerRoleLabel">RESELLER ACCESS</div>
         </div>
         <button class="modal-close static-close" id="closeDrawerBtn" type="button">✕</button>
       </div>
@@ -169,6 +171,7 @@
         <button class="drawer-link" data-nav="orders" type="button">🕒 History</button>
         <button class="drawer-link" data-nav="referral" type="button">🎁 Refer and Earn</button>
         <button class="drawer-link" data-nav="profile" type="button">🪪 My Profile</button>
+        <button class="drawer-link admin-only-link hidden" data-nav="admin" type="button">🛡️ Admin Panel (8805135936)</button>
         <button class="drawer-link danger" id="logoutBtn" type="button">↪ Log Out</button>
       </nav>
     </div>
