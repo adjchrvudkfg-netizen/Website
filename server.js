@@ -108,7 +108,14 @@ function readDb() {
       fs.writeFileSync(DATA_FILE, JSON.stringify(init, null, 2));
       return init;
     }
-    return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    const init = getInitialData();
+    return {
+      ...init,
+      ...parsed,
+      settings: { ...init.settings, ...(parsed.settings || {}) },
+      products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : init.products
+    };
   } catch {
     return getInitialData();
   }
@@ -117,6 +124,16 @@ function readDb() {
 function writeDb(data) {
   fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
 }
+async function tgCall(method, body) {
+  if (!BOT_TOKEN) return { ok: false, reason: 'BOT_TOKEN missing' };
+  const resp = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  return resp.json();
+}
+
 async function sendTelegramApprovalRequest(reqObj) {
   if (!BOT_TOKEN || !TELEGRAM_CHANNEL_ID) {
     return { sent: false, reason: 'BOT_TOKEN or TELEGRAM_CHANNEL_ID not configured' };
@@ -131,7 +148,7 @@ async function sendTelegramApprovalRequest(reqObj) {
     `• *Status:* PENDING`
   ].join('\n');
 
-  const payload = {
+  const json = await tgCall('sendMessage', {
     chat_id: TELEGRAM_CHANNEL_ID,
     text,
     parse_mode: 'Markdown',
@@ -143,15 +160,8 @@ async function sendTelegramApprovalRequest(reqObj) {
         ]
       ]
     }
-  };
-
-  const resp = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
   });
 
-  const json = await resp.json();
   return { sent: Boolean(json.ok), telegramResponse: json };
 }
 
@@ -178,14 +188,84 @@ function applyApprovalDecision(db, reqId, decision) {
   return { ok: true, status: reqItem.status, amount: reqItem.amount, userId: reqItem.userId };
 }
 
+function slugifyId(str) {
+  return (
+    String(str || 'panel')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') +
+    '-' +
+    Math.random().toString(36).slice(2, 6)
+  );
+}
 app.get('/api/bootstrap', (req, res) => {
   const db = readDb();
   res.json({
+    ok: true,
     settings: db.settings,
     products: db.products,
     users: db.users,
     pendingRequests: Object.values(db.pendingRequests).slice(-25)
   });
+});
+
+app.post('/api/admin/products/add', (req, res) => {
+  const { adminId, name, category, durationLabel, durationId, price, demoVideoUrl, updateFileUrl, maintenance } = req.body;
+  const db = readDb();
+  if (String(adminId) !== String(db.settings.adminId)) {
+    return res.status(403).json({ ok: false, message: 'Unauthorized Admin ID' });
+  }
+  const cleanName = String(name || '').trim();
+  const numPrice = Number(price);
+  if (!cleanName || !numPrice || numPrice <= 0) {
+    return res.status(400).json({ ok: false, message: 'Product name and valid price required' });
+  }
+
+  const dLabel = String(durationLabel || '1 DAYS').trim().toUpperCase();
+  const dId = String(durationId || dLabel.toLowerCase().replace(/[^a-z0-9]+/g, '') || '1d');
+  const newProd = {
+    id: slugifyId(cleanName),
+    name: cleanName.toUpperCase(),
+    category: String(category || 'Android Panel').trim(),
+    maintenance: Boolean(maintenance),
+    demoVideoUrl: String(demoVideoUrl || 'https://t.me/TATSAR_SUPPORT').trim(),
+    updateFileUrl: String(updateFileUrl || 'https://t.me/TATSAR_SUPPORT').trim(),
+    durations: [{ id: dId, label: dLabel, price: numPrice }],
+    keyStock: { [dId]: [] }
+  };
+
+  db.products.unshift(newProd);
+  writeDb(db);
+  res.json({ ok: true, product: newProd, products: db.products });
+});
+
+app.post('/api/admin/products/price', (req, res) => {
+  const { adminId, productId, durationId, durationLabel, price } = req.body;
+  const db = readDb();
+  if (String(adminId) !== String(db.settings.adminId)) {
+    return res.status(403).json({ ok: false, message: 'Unauthorized Admin ID' });
+  }
+  const prod = db.products.find((p) => p.id === productId);
+  if (!prod) return res.status(404).json({ ok: false, message: 'Product not found' });
+
+  const numPrice = Number(price);
+  if (!numPrice || numPrice <= 0) {
+    return res.status(400).json({ ok: false, message: 'Valid price required' });
+  }
+
+  const existingDur = prod.durations.find((d) => d.id === durationId);
+  if (existingDur) {
+    existingDur.price = numPrice;
+    if (durationLabel) existingDur.label = String(durationLabel).trim().toUpperCase();
+  } else {
+    const label = String(durationLabel || durationId || '1 DAYS').trim().toUpperCase();
+    const id = String(durationId || label.toLowerCase().replace(/[^a-z0-9]+/g, ''));
+    prod.durations.push({ id, label, price: numPrice });
+    if (!prod.keyStock[id]) prod.keyStock[id] = [];
+  }
+
+  writeDb(db);
+  res.json({ ok: true, product: prod, products: db.products });
 });
 
 app.post('/api/admin/keys', (req, res) => {
@@ -209,11 +289,11 @@ app.post('/api/admin/keys', (req, res) => {
   prod.keyStock[durationId].push(...list);
 
   writeDb(db);
-  res.json({ ok: true, addedCount: list.length, stockCount: prod.keyStock[durationId].length });
+  res.json({ ok: true, addedCount: list.length, stockCount: prod.keyStock[durationId].length, products: db.products });
 });
 
 app.post('/api/admin/demo-video', (req, res) => {
-  const { adminId, productId, demoVideoUrl, updateFileUrl, maintenance } = req.body;
+  const { adminId, productId, category, demoVideoUrl, updateFileUrl, maintenance } = req.body;
   const db = readDb();
   if (String(adminId) !== String(db.settings.adminId)) {
     return res.status(403).json({ ok: false, message: 'Unauthorized Admin ID' });
@@ -222,12 +302,13 @@ app.post('/api/admin/demo-video', (req, res) => {
   const prod = db.products.find((p) => p.id === productId);
   if (!prod) return res.status(404).json({ ok: false, message: 'Product not found' });
 
+  if (typeof category === 'string' && category.trim()) prod.category = category.trim();
   if (typeof demoVideoUrl === 'string') prod.demoVideoUrl = demoVideoUrl.trim();
   if (typeof updateFileUrl === 'string') prod.updateFileUrl = updateFileUrl.trim();
   if (typeof maintenance === 'boolean') prod.maintenance = maintenance;
 
   writeDb(db);
-  res.json({ ok: true, product: prod });
+  res.json({ ok: true, product: prod, products: db.products });
 });
 
 app.post('/api/admin/qr-settings', (req, res) => {
@@ -300,7 +381,124 @@ app.post('/api/deposits/decide', (req, res) => {
   res.json(out);
 });
 
+async function handleChannelAdminCommand(chatId, text) {
+  const db = readDb();
+  const trimmed = text.trim();
+
+  if (trimmed === '/adminmenu' || trimmed === '/prods') {
+    const list = db.products
+      .map((p) => `• \`${p.id}\` | *${p.name}* [${p.category}] — ${p.maintenance ? '🛠 MAINT' : '✅ LIVE'}`)
+      .join('\n');
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      parse_mode: 'Markdown',
+      text: [
+        '🛡️ *TATSER SHOP CHANNEL ADMIN CONTROL*',
+        '',
+        '*Products:*',
+        list || 'No products',
+        '',
+        '*Commands:*',
+        '`/addprod Name | Category | 1 DAYS | 50 | https://...`',
+        '`/setprice prodId | durId | 60`',
+        '`/setdemo prodId | https://...`',
+        '`/toggleprod prodId`'
+      ].join('\n')
+    });
+    return;
+  }
+
+  if (trimmed.startsWith('/addprod ')) {
+    const parts = trimmed.replace('/addprod ', '').split('|').map((s) => s.trim());
+    const [pName, pCat, pDur, pPrice, pDemo] = parts;
+    const priceNum = Number(pPrice);
+    if (!pName || !priceNum) {
+      await tgCall('sendMessage', { chat_id: chatId, text: '❌ Usage: /addprod Name | Category | 1 DAYS | 50 | https://demo-link' });
+      return;
+    }
+    const label = (pDur || '1 DAYS').toUpperCase();
+    const dId = label.toLowerCase().replace(/[^a-z0-9]+/g, '') || '1d';
+    const created = {
+      id: slugifyId(pName),
+      name: pName.toUpperCase(),
+      category: pCat || 'Android Panel',
+      maintenance: false,
+      demoVideoUrl: pDemo || 'https://t.me/TATSAR_SUPPORT',
+      updateFileUrl: 'https://t.me/TATSAR_SUPPORT',
+      durations: [{ id: dId, label, price: priceNum }],
+      keyStock: { [dId]: [] }
+    };
+    db.products.unshift(created);
+    writeDb(db);
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      parse_mode: 'Markdown',
+      text: `✅ *Product Added*\n• ID: \`${created.id}\`\n• Name: *${created.name}*\n• Category: *${created.category}*\n• Price: *₹${priceNum.toFixed(2)}* (${label})`
+    });
+    return;
+  }
+
+  if (trimmed.startsWith('/setprice ')) {
+    const [pid, did, priceRaw] = trimmed.replace('/setprice ', '').split('|').map((s) => s.trim());
+    const priceNum = Number(priceRaw);
+    const prod = db.products.find((p) => p.id === pid);
+    if (!prod || !priceNum) {
+      await tgCall('sendMessage', { chat_id: chatId, text: '❌ Usage: /setprice productId | durationId | newPrice' });
+      return;
+    }
+    const dur = prod.durations.find((d) => d.id === did) || prod.durations[0];
+    if (dur) dur.price = priceNum;
+    writeDb(db);
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      parse_mode: 'Markdown',
+      text: `✅ *Price Updated* for *${prod.name}* (${dur?.label || did}) → *₹${priceNum.toFixed(2)}*`
+    });
+    return;
+  }
+
+  if (trimmed.startsWith('/setdemo ')) {
+    const [pid, demoUrl] = trimmed.replace('/setdemo ', '').split('|').map((s) => s.trim());
+    const prod = db.products.find((p) => p.id === pid);
+    if (!prod || !demoUrl) {
+      await tgCall('sendMessage', { chat_id: chatId, text: '❌ Usage: /setdemo productId | https://demo-link' });
+      return;
+    }
+    prod.demoVideoUrl = demoUrl;
+    writeDb(db);
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      parse_mode: 'Markdown',
+      text: `✅ *Demo Video Updated* for *${prod.name}*`
+    });
+    return;
+  }
+
+  if (trimmed.startsWith('/toggleprod ')) {
+    const pid = trimmed.replace('/toggleprod ', '').trim();
+    const prod = db.products.find((p) => p.id === pid);
+    if (!prod) {
+      await tgCall('sendMessage', { chat_id: chatId, text: '❌ Product not found' });
+      return;
+    }
+    prod.maintenance = !prod.maintenance;
+    writeDb(db);
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      parse_mode: 'Markdown',
+      text: `✅ *${prod.name}* is now *${prod.maintenance ? 'UNDER MAINTENANCE' : 'LIVE'}*`
+    });
+  }
+}
 app.post('/api/telegram/webhook', async (req, res) => {
+  const post = req.body?.channel_post || req.body?.message;
+  if (post?.text && String(post.text).startsWith('/')) {
+    try {
+      await handleChannelAdminCommand(post.chat.id, post.text);
+    } catch (_) {}
+    return res.sendStatus(200);
+  }
+
   const cb = req.body?.callback_query;
   if (!cb || !cb.data) return res.sendStatus(200);
 
@@ -319,27 +517,19 @@ app.post('/api/telegram/webhook', async (req, res) => {
 
   if (BOT_TOKEN) {
     try {
-      await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/answerCallbackQuery`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          callback_query_id: cb.id,
-          text: decision === 'APPROVED' ? 'Deposit Approved' : 'Deposit Rejected',
-          show_alert: false
-        })
+      await tgCall('answerCallbackQuery', {
+        callback_query_id: cb.id,
+        text: decision === 'APPROVED' ? 'Deposit Approved' : 'Deposit Rejected',
+        show_alert: false
       });
 
       if (cb.message?.chat?.id && cb.message?.message_id) {
         const originalText = cb.message.text || '';
-        await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/editMessageText`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: cb.message.chat.id,
-            message_id: cb.message.message_id,
-            text: `${originalText}\n\n*Decision:* ${finalText}`,
-            parse_mode: 'Markdown'
-          })
+        await tgCall('editMessageText', {
+          chat_id: cb.message.chat.id,
+          message_id: cb.message.message_id,
+          text: `${originalText}\n\n*Decision:* ${finalText}`,
+          parse_mode: 'Markdown'
         });
       }
     } catch (_) {}
