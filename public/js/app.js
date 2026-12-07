@@ -1,5 +1,6 @@
-const STORAGE_KEY = 'tatser_shop_state_v2';
+const STORAGE_KEY = 'tatser_shop_state_v3';
 const ADMIN_ID = '8805135936';
+const ALL_CATEGORIES = ['All Applications', 'Android Panel', 'Non-Root', 'Root', 'iOS', 'PC'];
 
 const BANNER_ART_SVG =
   'data:image/svg+xml;utf8,' +
@@ -281,7 +282,7 @@ function setQty(productId, durationId, nextVal) {
 }
 
 function renderStorefrontOrKeys(isKeysPage = false) {
-  const categories = ['All Applications', ...new Set(state.products.map((p) => p.category))];
+  const categories = [...new Set([...ALL_CATEGORIES, ...state.products.map((p) => p.category)])];
   const filtered =
     selectedCategory === 'All Applications'
       ? state.products
@@ -339,6 +340,7 @@ function renderStorefrontOrKeys(isKeysPage = false) {
           </div>
 
           <h3 class="product-title">${p.name}</h3>
+          <div style="text-align:center;font-size:0.72rem;color:#94a3b8;margin-top:4px;">Category: <strong style="color:#38bdf8;">${p.category}</strong></div>
 
           <div class="action-row-2">
             <button type="button" class="btn-dark-action" data-update-pid="${p.id}">📄 CHECK UPDATE FILE</button>
@@ -359,7 +361,7 @@ function renderStorefrontOrKeys(isKeysPage = false) {
   return `
     ${isKeysPage ? renderBannerCard() : ''}
     <section class="card neon-cyan filter-box">
-      <div class="filter-label">SELECT YOUR MOD</div>
+      <div class="filter-label">SELECT CATEGORY / MOD</div>
       <select class="select-input" id="categoryFilterSelect">
         ${categories.map((c) => `<option value="${c}" ${c === selectedCategory ? 'selected' : ''}>${c}</option>`).join('')}
       </select>
@@ -369,96 +371,7 @@ function renderStorefrontOrKeys(isKeysPage = false) {
           : ''
       }
     </section>
-    ${cardsHtml}
-    ${renderFooter()}
-  `;
-}
-
-function renderAdminPanel() {
-  if (!state.isAdmin) {
-    return `
-      <section class="card neon-red center-card">
-        <div class="small-label" style="color:#fca5a5;">ADMIN ACCESS RESTRICTED</div>
-        <p style="margin-top:8px;">Sign in with Admin ID <strong>${ADMIN_ID}</strong> to manage keys, demo videos, and UPI QR.</p>
-      </section>
-    `;
-  }
-
-  const productOptions = state.products
-    .map((p) => `<option value="${p.id}">${p.name}</option>`)
-    .join('');
-
-  const firstProd = state.products[0];
-  const durationOptions = (firstProd?.durations || [])
-    .map((d) => `<option value="${d.id}">${d.label} (${formatINR(d.price)})</option>`)
-    .join('');
-
-  return `
-    ${renderBannerCard()}
-
-    <section class="card neon-purple">
-      <h3 class="section-heading">🔑 Admin: Add License Keys</h3>
-      <p class="section-sub">Admin ID: <strong>${ADMIN_ID}</strong> — Add one or multiple keys (comma or newline separated).</p>
-      <form id="adminAddKeysForm">
-        <label class="field-label">
-          <span>SELECT PRODUCT</span>
-          <select class="select-input" id="adminKeyProductSelect">${productOptions}</select>
-        </label>
-        <label class="field-label">
-          <span>SELECT DURATION</span>
-          <select class="select-input" id="adminKeyDurationSelect">${durationOptions}</select>
-        </label>
-        <label class="field-label">
-          <span>LICENSE KEYS</span>
-          <textarea id="adminKeysInput" rows="3" placeholder="TATSER-KEY-111&#10;TATSER-KEY-222" required></textarea>
-        </label>
-        <button type="submit" class="btn-purple" style="width:100%;">+ Add Keys to Stock</button>
-      </form>
-    </section>
-
-    <section class="card neon-cyan">
-      <h3 class="section-heading">▶ Admin: Set Demo Video &amp; Status</h3>
-      <form id="adminDemoForm">
-        <label class="field-label">
-          <span>SELECT PRODUCT</span>
-          <select class="select-input" id="adminDemoProductSelect">${productOptions}</select>
-        </label>
-        <label class="field-label">
-          <span>DEMO VIDEO / FEEDBACK URL</span>
-          <input type="text" id="adminDemoUrlInput" value="${firstProd?.demoVideoUrl || ''}" required />
-        </label>
-        <label class="field-label">
-          <span>UPDATE FILE URL</span>
-          <input type="text" id="adminUpdateUrlInput" value="${firstProd?.updateFileUrl || ''}" />
-        </label>
-        <label class="check-row">
-          <input type="checkbox" id="adminMaintenanceCheckbox" ${firstProd?.maintenance ? 'checked' : ''} />
-          <span>Mark Product Under Maintenance</span>
-        </label>
-        <button type="submit" class="btn-cyan">💾 Save Demo Video &amp; Status</button>
-      </form>
-    </section>
-
-    <section class="card neon-green">
-      <h3 class="section-heading">📱 Admin: UPI QR &amp; Telegram Approval</h3>
-      <p class="section-sub">QR checkout uses <strong>${state.settings.upiId}</strong> and sends approval requests to your Telegram channel.</p>
-      <form id="adminQrForm">
-        <label class="field-label">
-          <span>MERCHANT NAME</span>
-          <input type="text" id="adminMerchantNameInput" value="${state.settings.merchantName}" required />
-        </label>
-        <label class="field-label">
-          <span>UPI ID</span>
-          <input type="text" id="adminUpiIdInput" value="${state.settings.upiId}" required />
-        </label>
-        <label class="field-label">
-          <span>CUSTOM QR IMAGE URL OR DATA-URL (OPTIONAL)</span>
-          <input type="text" id="adminQrImageInput" value="${state.settings.qrImageUrl || ''}" placeholder="https://... or data:image/png;base64,..." />
-        </label>
-        <button type="submit" class="btn-copy-green" style="margin-bottom:0;">✅ Save UPI QR Settings</button>
-      </form>
-    </section>
-
+    ${cardsHtml || `<section class="card neon-amber center-card"><div class="empty-title">No products in "${selectedCategory}"</div></section>`}
     ${renderFooter()}
   `;
 }
@@ -1039,7 +952,7 @@ async function openUpiCheckoutModal(amount) {
     if (out?.telegram?.sent) {
       statusEl.textContent = '📨 Approval request sent to Telegram Channel! Waiting for Approve/Reject.';
     } else {
-      statusEl.textContent = '⚠️ Request created. Configure BOT_TOKEN & TELEGRAM_CHANNEL_ID on server for live channel buttons.';
+      statusEl.textContent = '⚠️ Request created. Set BOT_TOKEN & TELEGRAM_CHANNEL_ID + /setWebhook for live approval.';
     }
   } catch {
     statusEl.textContent = '⚠️ Offline mode: request recorded locally.';
@@ -1284,6 +1197,72 @@ function bindDynamicEvents() {
     });
   }
 
+  const addProdForm = document.getElementById('adminAddProductForm');
+  if (addProdForm) {
+    addProdForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newProdNameInput').value.trim();
+      const category = document.getElementById('newProdCatSelect').value;
+      const durationLabel = document.getElementById('newProdDurInput').value.trim() || '1 DAYS';
+      const price = Number(document.getElementById('newProdPriceInput').value);
+      const demoVideoUrl = document.getElementById('newProdDemoInput').value.trim() || 'https://t.me/TATSAR_SUPPORT';
+      if (!name || !price) return;
+
+      try {
+        const r = await fetch('/api/admin/products/add', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ adminId: ADMIN_ID, name, category, durationLabel, price, demoVideoUrl })
+        });
+        const out = await r.json();
+        if (out?.products) state.products = out.products;
+      } catch (_) {
+        const dId = durationLabel.toLowerCase().replace(/[^a-z0-9]+/g, '') || '1d';
+        state.products.unshift({
+          id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Date.now().toString().slice(-4),
+          name: name.toUpperCase(),
+          category,
+          maintenance: false,
+          demoVideoUrl,
+          updateFileUrl: 'https://t.me/TATSAR_SUPPORT',
+          durations: [{ id: dId, label: durationLabel.toUpperCase(), price }],
+          keyStock: { [dId]: [] }
+        });
+      }
+      saveState();
+      render();
+      showToast('Product added');
+    });
+  }
+
+  const priceForm = document.getElementById('adminPriceForm');
+  if (priceForm) {
+    priceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const productId = document.getElementById('adminPriceProdSelect').value;
+      const durationId = document.getElementById('adminPriceDurIdInput').value.trim();
+      const price = Number(document.getElementById('adminPriceValInput').value);
+      if (!productId || !durationId || !price) return;
+
+      try {
+        const r = await fetch('/api/admin/products/price', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ adminId: ADMIN_ID, productId, durationId, price })
+        });
+        const out = await r.json();
+        if (out?.products) state.products = out.products;
+      } catch (_) {
+        const prod = state.products.find((p) => p.id === productId);
+        const dur = prod?.durations.find((d) => d.id === durationId) || prod?.durations[0];
+        if (dur) dur.price = price;
+      }
+      saveState();
+      render();
+      showToast('Price updated');
+    });
+  }
+
   const adminAddKeysForm = document.getElementById('adminAddKeysForm');
   if (adminAddKeysForm) {
     const prodSel = document.getElementById('adminKeyProductSelect');
@@ -1317,11 +1296,13 @@ function bindDynamicEvents() {
       saveState();
 
       try {
-        await fetch('/api/admin/keys', {
+        const r = await fetch('/api/admin/keys', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ adminId: ADMIN_ID, productId: pid, durationId: did, keys: parsedKeys })
         });
+        const out = await r.json();
+        if (out?.products) state.products = out.products;
       } catch (_) {}
 
       document.getElementById('adminKeysInput').value = '';
@@ -1333,6 +1314,7 @@ function bindDynamicEvents() {
   const adminDemoForm = document.getElementById('adminDemoForm');
   if (adminDemoForm) {
     const demoProdSel = document.getElementById('adminDemoProductSelect');
+    const demoCatSel = document.getElementById('adminDemoCatSelect');
     const demoUrlInp = document.getElementById('adminDemoUrlInput');
     const updUrlInp = document.getElementById('adminUpdateUrlInput');
     const maintChk = document.getElementById('adminMaintenanceCheckbox');
@@ -1340,6 +1322,7 @@ function bindDynamicEvents() {
     demoProdSel.addEventListener('change', () => {
       const p = state.products.find((item) => item.id === demoProdSel.value);
       if (p) {
+        if (demoCatSel && p.category) demoCatSel.value = p.category;
         demoUrlInp.value = p.demoVideoUrl || '';
         updUrlInp.value = p.updateFileUrl || '';
         maintChk.checked = Boolean(p.maintenance);
@@ -1350,27 +1333,31 @@ function bindDynamicEvents() {
       e.preventDefault();
       const p = state.products.find((item) => item.id === demoProdSel.value);
       if (!p) return;
+      p.category = demoCatSel?.value || p.category;
       p.demoVideoUrl = demoUrlInp.value.trim();
       p.updateFileUrl = updUrlInp.value.trim();
       p.maintenance = maintChk.checked;
       saveState();
 
       try {
-        await fetch('/api/admin/demo-video', {
+        const r = await fetch('/api/admin/demo-video', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             adminId: ADMIN_ID,
             productId: p.id,
+            category: p.category,
             demoVideoUrl: p.demoVideoUrl,
             updateFileUrl: p.updateFileUrl,
             maintenance: p.maintenance
           })
         });
+        const out = await r.json();
+        if (out?.products) state.products = out.products;
       } catch (_) {}
 
       render();
-      showToast('Demo video & product status saved');
+      showToast('Demo video, category & status saved');
     });
   }
 
@@ -1568,8 +1555,26 @@ document.getElementById('checkApprovalBtn')?.addEventListener('click', async () 
   showToast('Still waiting for Telegram channel approval');
 });
 
+async function syncFromServer() {
+  try {
+    const r = await fetch('/api/bootstrap');
+    if (!r.ok) return;
+    const data = await r.json();
+    if (data?.settings) state.settings = { ...state.settings, ...data.settings };
+    if (Array.isArray(data?.products) && data.products.length) state.products = data.products;
+    const uid = state.user?.userId || state.user?.username;
+    if (uid && data?.users?.[uid]) {
+      state.walletBalance = Number(data.users[uid].walletBalance ?? state.walletBalance);
+      state.todayDeposit = Number(data.users[uid].todayDeposit ?? state.todayDeposit);
+    }
+    saveState();
+    render();
+  } catch (_) {}
+}
+
 try {
   render();
+  syncFromServer();
 } catch (err) {
   console.error('App render error:', err);
   const root = document.getElementById('appRoot');
